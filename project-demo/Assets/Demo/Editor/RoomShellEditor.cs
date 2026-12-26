@@ -340,25 +340,13 @@ namespace Acurati.Demo.Editor {
             }
 
             public void Slab(float bottom, float t, Vector3 size, Material material, IReadOnlyList<Rect> holes = null) {
-                void Piece(float x0, float x1, float z0, float z1) {
-                    if (x1 - x0 < 0.001f || z1 - z0 < 0.001f) return;
+                holes ??= System.Array.Empty<Rect>();
+                Shape.Cells(-size.x / 2, size.x / 2, -size.z / 2, size.z / 2, holes, (x0, x1, z0, z1) => {
                     var centre = new Vector3((x0 + x1) / 2, bottom + t * 0.5f, (z0 + z1) / 2);
                     Solid(centre, new Vector3(x1 - x0, t, z1 - z0));
                     Face(centre + Vector3.up * (t * 0.5f), Vector3.up, Vector3.forward, x1 - x0, z1 - z0, material);
                     Face(centre + Vector3.down * (t * 0.5f), Vector3.down, Vector3.forward, x1 - x0, z1 - z0, material);
-                }
-                // Strips from one hole's edge to the next, each in the pieces between the holes that it crosses.
-                holes ??= System.Array.Empty<Rect>();
-                float half = size.x / 2;
-                float[] cuts = holes.SelectMany(h => new[] { h.xMin, h.xMax }).Append(-half).Append(half).Distinct().OrderBy(x => x).ToArray();
-                for (int i = 0; i + 1 < cuts.Length; i++) {
-                    float middle = (cuts[i] + cuts[i + 1]) / 2, reached = -size.z / 2;
-                    foreach (Rect hole in holes.Where(h => h.xMin < middle && h.xMax > middle).OrderBy(h => h.yMin)) {
-                        Piece(cuts[i], cuts[i + 1], reached, hole.yMin);
-                        reached = hole.yMax;
-                    }
-                    Piece(cuts[i], cuts[i + 1], reached, size.z / 2);
-                }
+                });
                 foreach (Rect hole in holes) {
                     float y = bottom + t * 0.5f;
                     Face(new Vector3(hole.xMin, y, hole.center.y), Vector3.right, Vector3.up, hole.height, t, material);
@@ -368,10 +356,18 @@ namespace Acurati.Demo.Editor {
                 }
             }
 
+            // Faces that share a corner are placed by their middles, which leaves it a rounding error apart.
+            static void Snap(Mesh mesh) {
+                const float Steps = 8192f;
+                mesh.vertices = mesh.vertices.Select(v => new Vector3(Mathf.Round(v.x * Steps), Mathf.Round(v.y * Steps), Mathf.Round(v.z * Steps)) / Steps).ToArray();
+                mesh.RecalculateBounds();
+            }
+
             public void Make(RoomShell room) {
                 foreach (var group in _faces) {
                     var mesh = new Mesh { name = $"Shell {room.name} {group.Key.name}" };
                     mesh.CombineMeshes(group.Value.ToArray(), true, true);
+                    Snap(mesh);
                     var go = new GameObject(group.Key.name, typeof(MeshFilter), typeof(MeshRenderer));
                     go.transform.SetParent(_model, false);
                     // The scene keeps the mesh. A prefab made from the shell has to save it as an asset (CabinBuilder).
@@ -393,17 +389,19 @@ namespace Acurati.Demo.Editor {
             void Face(Vector3 centre, Vector3 normal, Vector3 up, float width, float h) =>
                 surfaces.Face(centre, normal, up, width, h, room.WallMaterial);
 
-            // The outside covers the edges of the floor and ceiling. The inside stops at the room box.
+            // The outside covers the edges of the floor and ceiling. The inside reaches a little past the room box, behind the floor, the
+            // ceiling and the next wall, or single pixels of what is behind the wall show through where they meet.
+            const float Past = 0.005f;
+            Rect[] Cut(float bottom, float top) => holes.Select(h => Rect.MinMaxRect(h.From, h.Bottom <= 0f ? bottom : h.Bottom, h.To, h.Top >= height ? top : h.Top)).ToArray();
+            void Side(float x0, float x1, float y0, float y1, float z, Vector3 normal, Rect[] cut) => Shape.Cells(x0, x1, y0, y1, cut,
+                (a, b, c, d) => Face(Point((a + b) / 2, (c + d) / 2, z), normal, Vector3.up, b - a, d - c));
+            Side(-end, end, -t, height + t, t, outward, holes.Select(h => Rect.MinMaxRect(h.From, h.Bottom, h.To, h.Top)).ToArray());
+            Side(-half - Past, half + Past, -Past, height + Past, 0f, -outward, Cut(-Past, height + Past));
+
             void Piece(float from, float to, float bottom, float top) {
                 if (to <= from || top <= bottom) return;
                 var size = along * (to - from) + Vector3.up * (top - bottom) + new Vector3(Mathf.Abs(outward.x), 0, Mathf.Abs(outward.z)) * t;
                 surfaces.Solid(Point((from + to) / 2, (bottom + top) / 2, t / 2), size);
-                Face(Point((from + to) / 2, (bottom + top) / 2, t), outward, Vector3.up, to - from, top - bottom);
-                from = Mathf.Max(from, -half);
-                to = Mathf.Min(to, half);
-                bottom = Mathf.Max(bottom, 0);
-                top = Mathf.Min(top, height);
-                Face(Point((from + to) / 2, (bottom + top) / 2, 0), -outward, Vector3.up, to - from, top - bottom);
             }
 
             Face(Point(0, -t, t / 2), Vector3.down, outward, 2 * end, t);

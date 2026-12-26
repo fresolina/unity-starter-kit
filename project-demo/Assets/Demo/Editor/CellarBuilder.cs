@@ -251,11 +251,10 @@ namespace Acurati.Demo.Editor {
             Rect hole = CabinBuilder.Hatch;
             float halfX = hole.width / 2f + CabinBuilder.ShaftWall, halfZ = hole.height / 2f + CabinBuilder.ShaftWall;
             var boards = new Shape();
-            foreach ((float x0, float x1, float z0, float z1) in new[] {
-                (X0, X1, Z0, -halfZ), (X0, -halfX, -halfZ, halfZ), (halfX, X1, -halfZ, halfZ), (X0, X1, halfZ, Z1) }) {
+            Shape.Cells(X0, X1, Z0, Z1, new[] { Rect.MinMaxRect(-halfX, -halfZ, halfX, halfZ) }, (x0, x1, z0, z1) => {
                 boards.Quad(new Vector3(x0, Ceiling, z0), new Vector3(x1, Ceiling, z0), new Vector3(x1, Ceiling, z1), new Vector3(x0, Ceiling, z1), Vector3.down);
                 Collider(room, new Vector3((x0 + x1) / 2f, Ceiling + 0.05f, (z0 + z1) / 2f), new Vector3(x1 - x0, 0.1f, z1 - z0), "Ceiling Collider");
-            }
+            });
             Part(room, "Ceiling", "Planks", boards);
 
             // The logs that carry them, their ends in the walls, with posts under some on the side without masonry, and the
@@ -390,18 +389,7 @@ namespace Acurati.Demo.Editor {
 
         void Work(Transform root) {
             Transform work = Group(root, "Work").transform;
-            // Stones that show in the earth. They have texels of their own, as light through the hatch falls in patches.
-            var stones = new Shape();
-            for (int k = 0; k < 16; k++) {
-                float u = At(8, new Vector2(East, Rand(0.9f, 5.2f))), v = Mathf.Lerp(0.12f, 2.05f, Mathf.Pow(Rand(0f, 1f), 1.3f));
-                float size = Rand(0.09f, 0.3f);
-                Vector2 outward = Plan(u).outward;
-                stones.Stone(EarthPoint(u, v) + new Vector3(outward.x, 0f, outward.y) * size * 0.12f, new Vector3(size, size * Rand(0.55f, 0.8f), size * Rand(0.8f, 1.3f)),
-                    Quaternion.Euler(Rand(-20f, 20f), Rand(0f, 360f), Rand(-20f, 20f)), k * 3.1f + 1f, new Vector3(-outward.x, 0f, -outward.y));
-            }
-            Part(work, "Stones In The Earth", "Loose Stones", stones);
-
-            // The heap he builds from, at the masonry's end by the door, and a few on its steps.
+            // The heap he builds from, at the masonry's end by the door. The stones in the earth are its material's.
             var heap = new Shape();
             var middle = new Vector3(1.12f, 0f, 5.0f);
             for (int layer = 0; layer < 3; layer++) {
@@ -412,14 +400,21 @@ namespace Acurati.Demo.Editor {
                         Quaternion.Euler(Rand(-14f, 14f), Rand(0f, 360f), Rand(-14f, 14f)), 40f + layer * 17f + k * 2.3f);
                 }
             }
+            Loose(work, "Stone Heap", "Loose Stones", heap, middle + new Vector3(-0.1f, 0.5f, 0f));
+            // And a few on the steps and about the floor, each lit where it lies.
+            int lone = 0;
+            void Lone(Vector3 at, Vector3 size) {
+                var stone = new Shape();
+                stone.Stone(at, size, Quaternion.Euler(0f, Rand(0f, 360f), 0f), at.x * 9f + at.z);
+                Loose(work, "Loose Stone " + ++lone, "Loose Stones", stone, at + new Vector3(at.x > 1.5f ? -0.3f : 0f, 0.25f, at.z > North ? -0.3f : 0f));
+            }
             foreach ((float x, float y, float z) in new[] { (1.72f, 4 * Row + 0.05f, 0.45f), (1.7f, 6 * Row + 0.05f, 0.12f), (0.98f, 4 * Row + 0.05f, North + 0.08f) }) {
-                heap.Stone(new Vector3(x, y, z), new Vector3(0.24f, 0.13f, 0.2f), Quaternion.Euler(0f, Rand(0f, 360f), 0f), x * 9f + z);
+                Lone(new Vector3(x, y, z), new Vector3(0.24f, 0.13f, 0.2f));
             }
             foreach ((float x, float z) in new[] { (0.62f, 4.62f), (1.35f, 1.35f), (1.2f, 1.6f), (0.95f, 4.25f) }) {
                 float size = Rand(0.12f, 0.19f);
-                heap.Stone(new Vector3(x, size * 0.25f, z), new Vector3(size, size * 0.6f, size * 0.9f), Quaternion.Euler(0f, Rand(0f, 360f), 0f), x * 7f + z);
+                Lone(new Vector3(x, size * 0.25f, z), new Vector3(size, size * 0.6f, size * 0.9f));
             }
-            Part(work, "Loose Stones", "Loose Stones", heap);
             Collider(work, new Vector3(middle.x, 0.18f, middle.z), new Vector3(0.75f, 0.36f, 0.85f), "Heap Collider");
 
             // Roots that come through under the ceiling.

@@ -91,6 +91,23 @@ namespace Acurati.Demo.Editor {
         }
 
         /// <summary>
+        /// A rectangle with holes as a grid cut at every hole's edges, so that neighbours share whole edges. Where the end of one
+        /// face's edge meets the middle of another's, single pixels of what is behind show through, bright dots in a dark room.
+        /// </summary>
+        public static void Cells(float x0, float x1, float y0, float y1, IReadOnlyList<Rect> holes, System.Action<float, float, float, float> cell) {
+            float[] Cuts(float from, float to, IEnumerable<float> edges) =>
+                edges.Where(e => e > from + 0.001f && e < to - 0.001f).Append(from).Append(to).Distinct().OrderBy(e => e).ToArray();
+            float[] xs = Cuts(x0, x1, holes.SelectMany(h => new[] { h.xMin, h.xMax }));
+            float[] ys = Cuts(y0, y1, holes.SelectMany(h => new[] { h.yMin, h.yMax }));
+            for (int i = 0; i + 1 < xs.Length; i++) {
+                for (int j = 0; j + 1 < ys.Length; j++) {
+                    var middle = new Vector2((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
+                    if (!holes.Any(h => h.Contains(middle))) cell(xs[i], xs[i + 1], ys[j], ys[j + 1]);
+                }
+            }
+        }
+
+        /// <summary>
         /// An uneven sheet: points on a grid, shared by the faces round them and shaded smooth, with UVs in metres, and with
         /// holes where <paramref name="cells"/> says no. Wound to face <paramref name="towards"/> of each point.
         /// </summary>
@@ -163,14 +180,12 @@ namespace Acurati.Demo.Editor {
         }
 
         /// <summary>
-        /// A rounded, lumpy stone about its middle, smooth, with UVs in metres. With <paramref name="shown"/>, only the side that faces
-        /// that way: the rest is buried, and would darken the texels it shares with what is seen.
+        /// A rounded, lumpy stone about its middle, smooth, with UVs in metres.
         /// </summary>
-        public void Stone(Vector3 centre, Vector3 size, Quaternion turn, float seed, Vector3 shown = default) {
+        public void Stone(Vector3 centre, Vector3 size, Quaternion turn, float seed) {
             const int Round = 14, Up = 9;
             var p = new Vector3[Round + 1, Up + 1];
             var uv = new Vector2[Round + 1, Up + 1];
-            var cells = new bool[Round + 1, Up + 1];
             float girth = (size.x + size.z) * 0.25f * 2f * Mathf.PI;
             for (int i = 0; i <= Round; i++) {
                 for (int j = 0; j <= Up; j++) {
@@ -183,13 +198,7 @@ namespace Acurati.Demo.Editor {
                     uv[i, j] = new Vector2(i / (float)Round * girth + seed, j / (float)Up * size.y * 1.6f + seed * 0.7f);
                 }
             }
-            for (int i = 0; i < Round; i++) {
-                for (int j = 0; j < Up; j++) {
-                    Vector3 middle = (p[i, j] + p[i + 1, j] + p[i + 1, j + 1] + p[i, j + 1]) / 4f - centre;
-                    cells[i, j] = shown == default || Vector3.Dot(middle.normalized, shown) > -0.15f;
-                }
-            }
-            Sheet(p, uv, at => at - centre, cells);
+            Sheet(p, uv, at => at - centre);
         }
 
         /// <summary>The mesh, with tangents and, when it is to have texels of its own in a light bake, a second UV set.</summary>
